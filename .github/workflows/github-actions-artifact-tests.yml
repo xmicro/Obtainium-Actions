@@ -62,7 +62,7 @@ jobs:
           lib/services/github_actions_archive_service.dart
           test/github_actions*_test.dart
 
-  test-apk:
+  release-apk:
     if: github.ref == 'refs/heads/actions-build'
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -79,10 +79,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Build separate debug app
-        run: flutter build apk --debug --flavor normal
+      - name: Build the normal universal release APK
+        run: flutter build apk --release --flavor normal
+      - name: Check Android package and version
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-normal-release.apk
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep "^package: name='dev[.]imranr[.]obtainium' " "$RUNNER_TEMP/badging.txt"
+          code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" "$RUNNER_TEMP/badging.txt")
+          test "$code" -gt 2363
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Obtainium-Actions-test
-          path: build/app/outputs/flutter-apk/app-normal-debug.apk
+          name: Obtainium-Actions-release-unsigned
+          path: build/app/outputs/flutter-apk/app-normal-release.apk
           if-no-files-found: error
