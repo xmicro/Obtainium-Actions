@@ -8,7 +8,7 @@ Get Android app updates straight from the source.
 
 Obtainium allows you to install and update apps directly from their releases pages, and receive notifications when new releases are made available.
 
-Follows upstream while adding support for updating apps via GitHub Actions/CI builds! Supports: 
+Follows upstream while adding support for updating apps via GitHub Actions/CI builds! Supports:
 * GitHub API token authentication w/ nightly.link fallback
 * easy search and selection of workflows, artifacts, and APK files
 * both custom string and regex support for artifact, APK, and ZIP file names
@@ -22,14 +22,16 @@ Download here for now: https://github.com/xmicro/Obtainium/releases/tag/artifact
 
 Disclaimer: Made with the assistance of AI. Not a zero-shot/"AI slop" project. Design was human-directed and involved extensive iteration. Manually verified and tested. Cross-audited by different agents.
 
-More info:
+Learn More:
 - [Obtainium Wiki](https://wiki.obtainium.imranr.dev/) ([repository](https://github.com/ImranR98/Obtainium-Wiki))
-- [Deep Links](https://wiki.obtainium.imranr.dev/deep_links/) - link straight to an import, or add a badge to your own project
-- [Obtainium 101](https://www.youtube.com/watch?v=0MF_v2OBncw) - Tutorial video
-- ["Verified Apps"](https://github.com/privacyguides/verified-apps-android) - App verification tool (recommended, integrates with Obtainium)
-- [apps.obtainium.imranr.dev](https://apps.obtainium.imranr.dev/) - Crowdsourced app configurations ([repository](https://github.com/ImranR98/apps.obtainium.imranr.dev))
-- [Side Of Burritos - You should use this instead of F-Droid | How to use app RSS feed](https://youtu.be/FFz57zNR_M0) - Original motivation for this app
+- [Obtainium 101](https://www.youtube.com/watch?v=0MF_v2OBncw)
+- [How to Use Obtainium: Beginner to Advanced Guide](https://www.youtube.com/watch?v=BlzdK-L5wFg)
+
+Other Links:
 - [Website](https://obtainium.imranr.dev) ([repository](https://github.com/ImranR98/obtainium.imranr.dev))
+- [Crowdsourced app configurations](https://apps.obtainium.imranr.dev/) ([repository](https://github.com/ImranR98/apps.obtainium.imranr.dev))
+- ["Verified Apps"](https://github.com/privacyguides/verified-apps-android) - App verification tool (recommended, integrates with Obtainium)
+- [Side Of Burritos - You should use this instead of F-Droid | How to use app RSS feed](https://youtu.be/FFz57zNR_M0) - Original motivation for this app
 
 Currently supported App sources:
 - Open Source - General:
@@ -83,8 +85,12 @@ Or, contribute some configurations to the website by creating a PR at [this repo
 [<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
     alt="Get it on F-Droid"
     height="80">](https://f-droid.org/packages/dev.imranr.obtainium.fdroid/)
-     
-Verification info:
+
+### Google TV or Fire TV
+
+Use the app `Downloader` with the code 4982362.
+
+### Verification info
 
 - Package name: `dev.imranr.obtainium`
 - SHA-256 hash of signing certificate:
