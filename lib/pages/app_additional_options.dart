@@ -97,6 +97,44 @@ Future<Map<String, dynamic>?> showAdditionalOptionsPage(
   );
 }
 
+App? githubModeSwitchPlaceholder(
+  AppSource? source,
+  AppInMemory current,
+  Map<String, dynamic> settings,
+) {
+  if (source is! GitHub ||
+      GitHub.actionsEnabledFor(source, current.app.additionalSettings) ==
+          GitHub.actionsEnabledFor(source, settings)) {
+    return null;
+  }
+  final updated = current.app.copyWith(
+    additionalSettings: Map<String, dynamic>.from(settings)
+      ..remove(latestVersionIsPseudoSetting),
+  );
+  final plan = resolveVersionPlan(source.versionCapabilities, settings);
+  final installed = plan.matchingEnabled
+      ? realInstalledVersionOf(updated, current.installedInfo) ??
+            updated.installedVersion
+      : updated.installedVersion;
+  return updated.copyWith(
+    installedVersion: installed,
+    latestVersion: installed ?? tr('unknown'),
+    apkUrls: [MapEntry(tr('unknown'), 'placeholder')],
+    otherAssetUrls: const [],
+    preferredApkIndex: 0,
+    apkSizeBytes: null,
+    releaseDate: null,
+    releaseUrl: null,
+    changeLog: null,
+    lastUpdateCheck: null,
+    latestVersionChangedAt: null,
+    skippedVersion: null,
+    newerReleasesFilteredOut: null,
+    consecutiveFailedChecks: 0,
+    updateHealthDismissedVersion: null,
+  );
+}
+
 Future<void> applyAdditionalOptionChanges(
   BuildContext context,
   AppSource? source,
@@ -124,9 +162,6 @@ Future<void> applyAdditionalOptionChanges(
     applyVersionUiValues(savedValues, capabilities);
   }
   GitHub.normalizeActionsVersion(source, savedValues);
-  final releaseSettingsOnly =
-      !GitHub.actionsEnabledFor(source, originalSettings) &&
-      !GitHub.actionsEnabledFor(source, savedValues);
   final currentMatch = installedVersionMatchOf(TypedSettings(savedValues));
   final currentMode = capabilities == null
       ? null
@@ -150,7 +185,10 @@ Future<void> applyAdditionalOptionChanges(
     }
   }
   setInstalledVersionMatch(savedValues, currentMatch);
-  app.app = app.app.copyWith(additionalSettings: savedValues);
+  final placeholder = githubModeSwitchPlaceholder(source, app, savedValues);
+  final releaseSettingsOnly =
+      placeholder == null && !GitHub.actionsEnabledFor(source, savedValues);
+  app.app = placeholder ?? app.app.copyWith(additionalSettings: savedValues);
   if (source?.enforceTrackOnly == true) {
     app.app = app.app.copyWith(
       additionalSettings: Map<String, dynamic>.from(app.app.additionalSettings)
@@ -180,7 +218,10 @@ Future<void> applyAdditionalOptionChanges(
           app.installedInfo?.versionName ?? app.app.installedVersion,
     );
   }
-  await appsProvider.saveApps([app.app]);
+  await appsProvider.saveApps(
+    [app.app],
+    attemptToCorrectInstallStatus: placeholder == null,
+  );
   if (!context.mounted) return;
   await refreshAppMetadata(
     context,

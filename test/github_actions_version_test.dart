@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:obtainium/app_sources/github.dart';
 import 'package:obtainium/models/app.dart';
 import 'package:obtainium/models/version_plan.dart';
+import 'package:obtainium/pages/app_additional_options.dart';
 import 'package:obtainium/providers/app_json_migration.dart';
 import 'package:obtainium/providers/apps_provider.dart';
 import 'package:obtainium/providers/settings_provider.dart';
@@ -140,6 +141,75 @@ void main() {
         final removed = provider.reconcileInstallStatus(app, null);
         expect(removed, isNotNull);
         expect(removed!.installedVersion, isNull);
+    });
+
+    test('leaving Actions drops a pending run even if no release is found', () {
+        final actions = GitHub.mergeActionsFormValues(github, {}, enable);
+        final pending = _app(actions).copyWith(
+            installedVersion: '2.1',
+            latestVersion: '3.1',
+            apkUrls: const [MapEntry('fixture.zip', 'https://example.org/run')],
+            releaseUrl: 'https://github.com/example/app/actions/runs/3',
+            lastUpdateCheck: DateTime.utc(2026),
+            pinned: true,
+        );
+        const installed = _InstalledPackage();
+        final current = AppInMemory(pending, null, installed, null);
+        final provider = _Apps();
+        provider.apps[pending.id] = current;
+        expect(provider.findAppIdsWithPendingUpdates(installedOnly: true), [pending.id]);
+
+        final release = GitHub.mergeActionsFormValues(github, actions, disable);
+        applyVersionUiValues(release, capabilities);
+        final next = githubModeSwitchPlaceholder(github, current, release)!;
+        final saved = appFromStoredJson(next.toJson());
+        final checked = provider.reconcileInstallStatus(saved, installed) ?? saved;
+        final restored = current.copyWith(app: checked);
+        provider.apps[pending.id] = restored;
+        expect(checked.installedVersion, installed.versionName);
+        expect(checked.latestVersion, checked.installedVersion);
+        expect(installedVersionMatchingEnabled(checked.settings), isTrue);
+        expect(activeAutoDisabledSettingNotices(checked), isEmpty);
+        expect(checked.releaseUrl, isNull);
+        expect(checked.lastUpdateCheck, isNull);
+        expect(checked.pinned, isTrue);
+        expect(restored.needsRefreshBeforeDownload, isTrue);
+        expect(checked.apkUrls.single.value, 'placeholder');
+        expect(provider.findAppIdsWithPendingUpdates(installedOnly: true), isEmpty);
+    });
+
+    test('entering Actions clears release files and skips without installing', () {
+        final release = _app({latestVersionIsPseudoSetting: true}).copyWith(
+            installedVersion: null,
+            apkUrls: const [MapEntry('old.apk', 'https://example.org/old.apk')],
+            otherAssetUrls: const [MapEntry('notes', 'https://example.org/notes')],
+            skippedVersion: '142.2',
+        );
+        final current = AppInMemory(release, null, null, null);
+        final actions = GitHub.mergeActionsFormValues(
+            github, release.additionalSettings, enable,
+        );
+        final next = githubModeSwitchPlaceholder(github, current, actions)!;
+        expect(next.installedVersion, isNull);
+        expect(next.latestVersion, isNot(release.latestVersion));
+        expect(next.skippedVersion, isNull);
+        expect(next.otherAssetUrls, isEmpty);
+        expect(next.apkUrls.single.value, 'placeholder');
+        expect(persistedVersionIsPseudo(next.settings), isNull);
+        expect(installedVersionMatchingEnabled(next.settings), isFalse);
+    });
+
+    test('same-mode edits and custom hosts keep the cached update', () {
+        for (final mode in [enable, disable]) {
+            final current = AppInMemory(_app(mode), null, null, null);
+            expect(githubModeSwitchPlaceholder(github, current, {
+                ...mode, 'trackOnly': true,
+            }), isNull);
+        }
+        final current = AppInMemory(_app(disable), null, null, null);
+        expect(githubModeSwitchPlaceholder(
+            GitHub(hostChanged: true), current, enable,
+        ), isNull);
     });
 
     test('ordinary and custom-host GitHub settings stay intact', () {
