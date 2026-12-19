@@ -111,14 +111,8 @@ App? githubModeSwitchPlaceholder(
     additionalSettings: Map<String, dynamic>.from(settings)
       ..remove(latestVersionIsPseudoSetting),
   );
-  final plan = resolveVersionPlan(source.versionCapabilities, settings);
-  final installed = plan.matchingEnabled
-      ? realInstalledVersionOf(updated, current.installedInfo) ??
-            updated.installedVersion
-      : updated.installedVersion;
   return updated.copyWith(
-    installedVersion: installed,
-    latestVersion: installed ?? tr('unknown'),
+    latestVersion: updated.installedVersion ?? tr('unknown'),
     apkUrls: [MapEntry(tr('unknown'), 'placeholder')],
     otherAssetUrls: const [],
     preferredApkIndex: 0,

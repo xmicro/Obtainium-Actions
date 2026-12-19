@@ -20,6 +20,7 @@ import 'package:obtainium/providers/notifications_provider.dart';
 import 'package:obtainium/providers/settings_provider.dart';
 import 'package:obtainium/providers/source_provider.dart';
 import 'package:obtainium/utils/app_id_utils.dart';
+import 'package:obtainium/utils/min_update_age.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// App persistence (load/save/remove), icons, and version-detection helpers.
@@ -252,7 +253,10 @@ extension AppsProviderLifecycle on AppsProvider {
       app = app.copyWith(installedVersion: null);
       modded = true;
     }
-    if (GitHub.actionsEnabledFor(source, app.additionalSettings)) {
+    if (GitHub.actionsEnabledFor(source, app.additionalSettings) ||
+        (source is GitHub &&
+            !source.hostChanged &&
+            hasPlaceholderApkUrls(app))) {
       return modded ? app : null;
     }
     if (!modded && realInstalledVersion != null && app.installedVersion == null) {

@@ -9,8 +9,8 @@ import 'package:obtainium/providers/apps_provider.dart';
 import 'package:obtainium/providers/settings_provider.dart';
 
 class _InstalledPackage extends PackageInfo {
-    const _InstalledPackage()
-        : super(installLocation: AndroidInstallLocation.auto, versionName: '142.2');
+    const _InstalledPackage({String versionName = '142.2'})
+        : super(installLocation: AndroidInstallLocation.auto, versionName: versionName);
 }
 
 class _Apps extends Fake implements AppsProvider {
@@ -166,8 +166,8 @@ void main() {
         final checked = provider.reconcileInstallStatus(saved, installed) ?? saved;
         final restored = current.copyWith(app: checked);
         provider.apps[pending.id] = restored;
-        expect(checked.installedVersion, installed.versionName);
-        expect(checked.latestVersion, checked.installedVersion);
+        expect(checked.installedVersion, '2.1');
+        expect(checked.latestVersion, '2.1');
         expect(installedVersionMatchingEnabled(checked.settings), isTrue);
         expect(activeAutoDisabledSettingNotices(checked), isEmpty);
         expect(checked.releaseUrl, isNull);
@@ -176,6 +176,48 @@ void main() {
         expect(restored.needsRefreshBeforeDownload, isTrue);
         expect(checked.apkUrls.single.value, 'placeholder');
         expect(provider.findAppIdsWithPendingUpdates(installedOnly: true), isEmpty);
+
+        // Once a real release is fetched, upstream reconciliation converts to the
+        // installed APK version cleanly without a false auto-disable warning.
+        const releaseInstalled = _InstalledPackage(versionName: '1.0.3');
+        final fetched = checked.copyWith(
+            latestVersion: '1.0.4',
+            apkUrls: const [MapEntry('app.apk', 'https://example.org/app.apk')],
+        );
+        final reconciled =
+            provider.reconcileInstallStatus(fetched, releaseInstalled) ?? fetched;
+        expect(reconciled.installedVersion, '1.0.3');
+        expect(installedVersionMatchingEnabled(reconciled.settings), isTrue);
+        expect(activeAutoDisabledSettingNotices(reconciled), isEmpty);
+        provider.apps[pending.id] = AppInMemory(
+            reconciled, null, releaseInstalled, null,
+        );
+        expect(provider.findAppIdsWithPendingUpdates(installedOnly: true), [pending.id]);
+    });
+
+    test('reset install status survives switching off Actions when no release is found', () {
+        final actions = GitHub.mergeActionsFormValues(github, {}, enable);
+        final reset = _app(actions).copyWith(installedVersion: null);
+        const installed = _InstalledPackage();
+        final current = AppInMemory(reset, null, installed, null);
+        final provider = _Apps();
+
+        final release = GitHub.mergeActionsFormValues(github, actions, disable);
+        applyVersionUiValues(release, capabilities);
+        final next = githubModeSwitchPlaceholder(github, current, release)!;
+        final saved = appFromStoredJson(next.toJson());
+        final checked = provider.reconcileInstallStatus(saved, installed) ?? saved;
+        expect(checked.installedVersion, isNull);
+        expect(checked.apkUrls.single.value, 'placeholder');
+
+        // Once a real release is fetched, upstream reconciliation populates it.
+        final fetched = checked.copyWith(
+            latestVersion: '142.3',
+            apkUrls: const [MapEntry('app.apk', 'https://example.org/app.apk')],
+        );
+        final reconciled =
+            provider.reconcileInstallStatus(fetched, installed) ?? fetched;
+        expect(reconciled.installedVersion, installed.versionName);
     });
 
     test('entering Actions clears release files and skips without installing', () {
