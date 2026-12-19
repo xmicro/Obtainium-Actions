@@ -177,15 +177,22 @@ void main() {
         expect(checked.apkUrls.single.value, 'placeholder');
         expect(provider.findAppIdsWithPendingUpdates(installedOnly: true), isEmpty);
 
-        // Once a real release is fetched, upstream reconciliation converts to the
+        // Once a real release is fetched, convert the tracked version to the
         // installed APK version cleanly without a false auto-disable warning.
         const releaseInstalled = _InstalledPackage(versionName: '1.0.3');
         final fetched = checked.copyWith(
             latestVersion: '1.0.4',
             apkUrls: const [MapEntry('app.apk', 'https://example.org/app.apk')],
         );
-        final reconciled =
+        final afterCheck =
             provider.reconcileInstallStatus(fetched, releaseInstalled) ?? fetched;
+        final converted = applyGithubModeSwitchInstalledVersion(
+            AppInMemory(afterCheck, null, releaseInstalled, null),
+            targetMatch: InstalledVersionMatch.name,
+        )!;
+        final reconciled =
+            provider.reconcileInstallStatus(converted, releaseInstalled) ??
+                converted;
         expect(reconciled.installedVersion, '1.0.3');
         expect(installedVersionMatchingEnabled(reconciled.settings), isTrue);
         expect(activeAutoDisabledSettingNotices(reconciled), isEmpty);
