@@ -256,12 +256,16 @@ extension AppsProviderLifecycle on AppsProvider {
     final awaitingRelease = source is GitHub &&
         !source.hostChanged &&
         app.settings.getBool(GitHub.awaitingReleaseSetting);
+    if (app.installedVersion == null &&
+        app.additionalSettings.containsKey(GitHub.installedRunSetting)) {
+      app = app.copyWith()..additionalSettings.remove(GitHub.installedRunSetting);
+      modded = true;
+    }
     if (GitHub.actionsEnabledFor(source, app.additionalSettings) ||
         (awaitingRelease && hasPlaceholderApkUrls(app))) {
       return modded ? app : null;
     }
-    if (!modded &&
-        realInstalledVersion != null &&
+    if (realInstalledVersion != null &&
         (app.installedVersion == null ||
             (awaitingRelease && plan.matchingEnabled))) {
       app = app.copyWith(installedVersion: realInstalledVersion);

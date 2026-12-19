@@ -494,7 +494,22 @@ class GitHub extends AppSource {
   }
 
   static const awaitingReleaseSetting = '_githubActionsAwaitingRelease';
+  static const installedRunSetting = '_githubActionsInstalledRun';
   static const _releaseBackup = 'githubActionsReleaseVersion';
+
+  static String actionsSelection(App app, Map<String, dynamic> settings) {
+    final useText = settings['githubActionsUploadUseText'] == true;
+    final location = settings['githubActionsApkLocation'] ?? 'anywhere';
+    return jsonEncode([
+      app.id, app.url,
+      settings['githubActionsWorkflow'], settings['githubActionsBranch'],
+      githubActionsSelectedEvents(settings).toList()..sort(),
+      useText,
+      settings[useText ? 'githubActionsUploadPattern' : 'githubActionsArtifactName'],
+      location, settings['githubActionsApkPattern'] ?? '',
+      if (location == 'nested') settings['githubActionsZipPattern'] ?? '',
+    ]);
+  }
 
   static void normalizeActionsVersion(
     AppSource? source,

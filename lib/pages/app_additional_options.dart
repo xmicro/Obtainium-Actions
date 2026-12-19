@@ -109,15 +109,38 @@ App? githubModeSwitchPlaceholder(
     return null;
   }
   final nextSettings = Map<String, dynamic>.from(settings)
-    ..remove(latestVersionIsPseudoSetting);
+    ..remove(latestVersionIsPseudoSetting)
+    ..remove(GitHub.installedRunSetting);
+  var installed = current.app.installedVersion;
+  final updated = current.installedInfo?.lastUpdateTime;
   if (enteringActions) {
+    final run = current.app.additionalSettings[GitHub.installedRunSetting];
     nextSettings.remove(GitHub.awaitingReleaseSetting);
+    if (installed != null && run is Map && run['version'] is String) {
+      if (updated != null && updated > 0 && run['updated'] == updated &&
+          run['selection'] == GitHub.actionsSelection(current.app, settings)) {
+        installed = run['version'] as String;
+      } else if (installed == run['version']) {
+        installed = realInstalledVersionOf(current.app, current.installedInfo);
+      }
+    }
   } else {
     nextSettings[GitHub.awaitingReleaseSetting] = true;
+    if (installed != null && updated != null && updated > 0 &&
+        !current.app.settings.getBool('trackOnly')) {
+      nextSettings[GitHub.installedRunSetting] = {
+        'version': installed,
+        'updated': updated,
+        'selection': GitHub.actionsSelection(
+          current.app, current.app.additionalSettings,
+        ),
+      };
+    }
   }
   return current.app.copyWith(
     additionalSettings: nextSettings,
-    latestVersion: current.app.installedVersion ?? tr('unknown'),
+    installedVersion: installed,
+    latestVersion: installed ?? tr('unknown'),
     apkUrls: [MapEntry(tr('unknown'), 'placeholder')],
     otherAssetUrls: const [],
     preferredApkIndex: 0,
@@ -184,6 +207,11 @@ Future<void> applyAdditionalOptionChanges(
     }
   }
   setInstalledVersionMatch(savedValues, currentMatch);
+  if (originalSettings.containsKey(GitHub.installedRunSetting) &&
+      GitHub.actionsEnabledFor(source, savedValues)) {
+    app.installedInfo = await getInstalledInfo(app.app.id);
+    if (!context.mounted) return;
+  }
   final placeholder = githubModeSwitchPlaceholder(source, app, savedValues);
   final releaseSettingsOnly =
       placeholder == null && !GitHub.actionsEnabledFor(source, savedValues);

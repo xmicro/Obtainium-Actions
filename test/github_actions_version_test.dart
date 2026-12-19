@@ -9,7 +9,11 @@ import 'package:obtainium/providers/apps_provider.dart';
 import 'package:obtainium/providers/settings_provider.dart';
 
 class _InstalledPackage extends PackageInfo {
-    const _InstalledPackage({String versionName = '142.2', super.versionCode})
+    const _InstalledPackage({
+        String versionName = '142.2',
+        super.versionCode,
+        super.lastUpdateTime,
+    })
         : super(
             installLocation: AndroidInstallLocation.auto,
             versionName: versionName,
@@ -275,6 +279,89 @@ void main() {
         const installed = _InstalledPackage();
         final checked = _Apps().reconcileInstallStatus(ordinary, installed);
         expect(checked?.installedVersion, installed.versionName);
+    });
+
+    group('remembering the installed Actions run', () {
+        const installed = _InstalledPackage(versionName: '1.0.3', lastUpdateTime: 100);
+        const updated = _InstalledPackage(versionName: '1.0.3', lastUpdateTime: 200);
+        final provider = _Apps();
+
+        App toggle(App app, PackageInfo? info, Map<String, dynamic> values) {
+            final settings = GitHub.mergeActionsFormValues(
+                github, app.additionalSettings, values,
+            );
+            applyVersionUiValues(settings, capabilities);
+            final next = githubModeSwitchPlaceholder(
+                github, AppInMemory(app, null, info, null), settings,
+            )!;
+            return appFromStoredJson(next.toJson());
+        }
+
+        App leaveActions({PackageInfo? info = installed, bool fetch = true}) {
+            final actions = GitHub.mergeActionsFormValues(github, {}, {
+                ...enable,
+                'githubActionsWorkflow': 'build.yml',
+                'githubActionsBranch': 'main',
+                'githubActionsArtifactName': 'normal',
+            });
+            final waiting = toggle(_app(actions), info, disable);
+            if (!fetch) return waiting;
+            final fetched = waiting.copyWith(
+                latestVersion: '1.0.4',
+                apkUrls: const [MapEntry('app.apk', 'https://example.org/app.apk')],
+            );
+            final release = provider.reconcileInstallStatus(fetched, info) ?? fetched;
+            return appFromStoredJson(release.toJson());
+        }
+
+        test('a successful release check and reload preserve only the installed run', () {
+            final release = leaveActions();
+            expect(release.installedVersion, '1.0.3');
+            expect(release.additionalSettings, isNot(contains(GitHub.awaitingReleaseSetting)));
+            final back = toggle(release, installed, enable);
+            expect(back.installedVersion, '142.1');
+            expect(back.latestVersion, '142.1');
+            expect(back.apkUrls.single.value, 'placeholder');
+            expect(back.additionalSettings, isNot(contains(GitHub.installedRunSetting)));
+            provider.apps[back.id] = AppInMemory(
+                back.copyWith(latestVersion: '142.2'), null, installed, null,
+            );
+            expect(provider.findAppIdsWithPendingUpdates(installedOnly: true), [back.id]);
+        });
+
+        test('reinstall, missing metadata, reset and uninstall invalidate the run', () {
+            final release = leaveActions();
+            for (final info in [updated, const _InstalledPackage(), null]) {
+                expect(toggle(release, info, enable).installedVersion, '1.0.3');
+            }
+            final newer = release.copyWith(installedVersion: '1.0.4');
+            expect(toggle(newer, updated, enable).installedVersion, '1.0.4');
+            final reset = release.copyWith(installedVersion: null);
+            final checked = provider.reconcileInstallStatus(reset, installed) ?? reset;
+            expect(checked.additionalSettings, isNot(contains(GitHub.installedRunSetting)));
+            expect(toggle(checked, installed, enable).installedVersion, '1.0.3');
+            final removed = provider.reconcileInstallStatus(release, null)!;
+            expect(removed.additionalSettings, isNot(contains(GitHub.installedRunSetting)));
+            expect(toggle(removed, installed, enable).installedVersion, isNull);
+            final unknown = leaveActions(info: const _InstalledPackage(versionName: '1.0.3'));
+            expect(toggle(unknown, installed, enable).installedVersion, '1.0.3');
+        });
+
+        test('a changed workflow, branch or artifact cannot inherit a run', () {
+            final release = leaveActions();
+            for (final key in ['Workflow', 'Branch', 'ArtifactName', 'Events', 'ApkPattern']) {
+                final back = toggle(release, installed, {...enable, 'githubActions$key': 'other'});
+                expect(back.installedVersion, '1.0.3');
+                expect(back.additionalSettings, isNot(contains(GitHub.installedRunSetting)));
+            }
+        });
+
+        test('returning before a release keeps the run only for the same install', () {
+            final waiting = leaveActions(fetch: false);
+            expect(toggle(waiting, installed, enable).installedVersion, '142.1');
+            expect(toggle(waiting, updated, enable).installedVersion, '1.0.3');
+            expect(toggle(waiting, null, enable).installedVersion, isNull);
+        });
     });
 
     test('entering Actions clears release files and skips without installing', () {
