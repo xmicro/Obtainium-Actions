@@ -9,8 +9,11 @@ import 'package:obtainium/providers/apps_provider.dart';
 import 'package:obtainium/providers/settings_provider.dart';
 
 class _InstalledPackage extends PackageInfo {
-    const _InstalledPackage({String versionName = '142.2'})
-        : super(installLocation: AndroidInstallLocation.auto, versionName: versionName);
+    const _InstalledPackage({String versionName = '142.2', super.versionCode})
+        : super(
+            installLocation: AndroidInstallLocation.auto,
+            versionName: versionName,
+        );
 }
 
 class _Apps extends Fake implements AppsProvider {
@@ -177,22 +180,22 @@ void main() {
         expect(checked.apkUrls.single.value, 'placeholder');
         expect(provider.findAppIdsWithPendingUpdates(installedOnly: true), isEmpty);
 
-        // Once a real release is fetched, convert the tracked version to the
-        // installed APK version cleanly without a false auto-disable warning.
+        expect(checked.settings.getBool(GitHub.awaitingReleaseSetting), isTrue);
+        final failed = checked.copyWith(
+            lastUpdateCheck: DateTime.utc(2026, 1, 2),
+            consecutiveFailedChecks: 1,
+        );
+        final reloaded = appFromStoredJson(failed.toJson());
+        expect(provider.reconcileInstallStatus(reloaded, installed), isNull);
         const releaseInstalled = _InstalledPackage(versionName: '1.0.3');
-        final fetched = checked.copyWith(
+        final fetched = reloaded.copyWith(
             latestVersion: '1.0.4',
             apkUrls: const [MapEntry('app.apk', 'https://example.org/app.apk')],
         );
-        final afterCheck =
-            provider.reconcileInstallStatus(fetched, releaseInstalled) ?? fetched;
-        final converted = applyGithubModeSwitchInstalledVersion(
-            AppInMemory(afterCheck, null, releaseInstalled, null),
-            targetMatch: InstalledVersionMatch.name,
-        )!;
         final reconciled =
-            provider.reconcileInstallStatus(converted, releaseInstalled) ??
-                converted;
+            provider.reconcileInstallStatus(fetched, releaseInstalled) ?? fetched;
+        expect(reconciled.additionalSettings, isNot(contains(GitHub.awaitingReleaseSetting)));
+        expect(provider.reconcileInstallStatus(reconciled, releaseInstalled), isNull);
         expect(reconciled.installedVersion, '1.0.3');
         expect(installedVersionMatchingEnabled(reconciled.settings), isTrue);
         expect(activeAutoDisabledSettingNotices(reconciled), isEmpty);
@@ -225,6 +228,53 @@ void main() {
         final reconciled =
             provider.reconcileInstallStatus(fetched, installed) ?? fetched;
         expect(reconciled.installedVersion, installed.versionName);
+    });
+
+    test('the first release respects disabled matching and version code', () {
+        const installed = _InstalledPackage(versionName: '1.0.3', versionCode: 3);
+        final provider = _Apps();
+        for (final match in [InstalledVersionMatch.off, InstalledVersionMatch.code]) {
+            final actions = GitHub.mergeActionsFormValues(
+                github, {installedVersionMatchSetting: match.name}, enable,
+            );
+            final current = AppInMemory(_app(actions), null, installed, null);
+            final release = GitHub.mergeActionsFormValues(github, actions, disable);
+            applyVersionUiValues(release, capabilities);
+            final next = githubModeSwitchPlaceholder(github, current, release)!;
+            final fetched = next.copyWith(
+                latestVersion: '4',
+                apkUrls: const [MapEntry('app.apk', 'https://example.org/app.apk')],
+            );
+            final checked = provider.reconcileInstallStatus(fetched, installed) ?? fetched;
+            expect(checked.installedVersion,
+                match == InstalledVersionMatch.code ? '3' : '142.1');
+            expect(installedVersionMatchOf(checked.settings), match);
+            expect(checked.additionalSettings, isNot(contains(GitHub.awaitingReleaseSetting)));
+        }
+    });
+
+    test('returning to Actions cancels the wait for a release', () {
+        final actions = GitHub.mergeActionsFormValues(github, {}, enable);
+        const installed = _InstalledPackage();
+        final current = AppInMemory(_app(actions), null, installed, null);
+        final release = GitHub.mergeActionsFormValues(github, actions, disable);
+        final waiting = githubModeSwitchPlaceholder(github, current, release)!;
+        final saved = appFromStoredJson(waiting.toJson());
+        final back = GitHub.mergeActionsFormValues(github, saved.additionalSettings, enable);
+        final next = githubModeSwitchPlaceholder(github, current.copyWith(app: saved), back)!;
+        expect(next.additionalSettings, isNot(contains(GitHub.awaitingReleaseSetting)));
+        expect(next.installedVersion, '142.1');
+        expect(_Apps().reconcileInstallStatus(next, installed), isNull);
+    });
+
+    test('an ordinary GitHub placeholder still uses upstream reconciliation', () {
+        final ordinary = _app({}).copyWith(
+            installedVersion: null,
+            apkUrls: const [MapEntry('placeholder', 'placeholder')],
+        );
+        const installed = _InstalledPackage();
+        final checked = _Apps().reconcileInstallStatus(ordinary, installed);
+        expect(checked?.installedVersion, installed.versionName);
     });
 
     test('entering Actions clears release files and skips without installing', () {

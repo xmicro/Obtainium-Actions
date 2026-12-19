@@ -9,7 +9,6 @@ import 'package:obtainium/custom_errors.dart';
 import 'package:obtainium/models/version_plan.dart';
 import 'package:obtainium/providers/apps_provider.dart';
 import 'package:obtainium/providers/source_provider.dart';
-import 'package:obtainium/utils/min_update_age.dart';
 import 'package:obtainium/utils/nav_helper.dart';
 import 'package:provider/provider.dart';
 
@@ -103,17 +102,22 @@ App? githubModeSwitchPlaceholder(
   AppInMemory current,
   Map<String, dynamic> settings,
 ) {
-  if (source is! GitHub ||
-      GitHub.actionsEnabledFor(source, current.app.additionalSettings) ==
-          GitHub.actionsEnabledFor(source, settings)) {
+  if (source is! GitHub) return null;
+  final enteringActions = GitHub.actionsEnabledFor(source, settings);
+  if (GitHub.actionsEnabledFor(source, current.app.additionalSettings) ==
+      enteringActions) {
     return null;
   }
-  final updated = current.app.copyWith(
-    additionalSettings: Map<String, dynamic>.from(settings)
-      ..remove(latestVersionIsPseudoSetting),
-  );
-  return updated.copyWith(
-    latestVersion: updated.installedVersion ?? tr('unknown'),
+  final nextSettings = Map<String, dynamic>.from(settings)
+    ..remove(latestVersionIsPseudoSetting);
+  if (enteringActions) {
+    nextSettings.remove(GitHub.awaitingReleaseSetting);
+  } else {
+    nextSettings[GitHub.awaitingReleaseSetting] = true;
+  }
+  return current.app.copyWith(
+    additionalSettings: nextSettings,
+    latestVersion: current.app.installedVersion ?? tr('unknown'),
     apkUrls: [MapEntry(tr('unknown'), 'placeholder')],
     otherAssetUrls: const [],
     preferredApkIndex: 0,
@@ -128,24 +132,6 @@ App? githubModeSwitchPlaceholder(
     consecutiveFailedChecks: 0,
     updateHealthDismissedVersion: null,
   );
-}
-
-App? applyGithubModeSwitchInstalledVersion(
-  AppInMemory current, {
-  required InstalledVersionMatch targetMatch,
-}) {
-  if (hasPlaceholderApkUrls(current.app) ||
-      targetMatch == InstalledVersionMatch.off ||
-      current.app.installedVersion == null) {
-    return null;
-  }
-  final settings = Map<String, dynamic>.from(current.app.additionalSettings);
-  setInstalledVersionMatch(settings, targetMatch);
-  removeAutoDisabledSettingNotice(settings, versionDetectionSetting);
-  final updated = current.app.copyWith(additionalSettings: settings);
-  final realVersion = realInstalledVersionOf(updated, current.installedInfo);
-  if (realVersion == null) return null;
-  return updated.copyWith(installedVersion: realVersion);
 }
 
 Future<void> applyAdditionalOptionChanges(
@@ -242,18 +228,6 @@ Future<void> applyAdditionalOptionChanges(
     resetVersion: releaseSettingsOnly && versionMatchingJustEnabled,
     onBusyChanged: onBusyChanged,
   );
-  if (placeholder != null && !GitHub.actionsEnabledFor(source, savedValues)) {
-    final refreshed = appsProvider.apps[app.app.id];
-    if (refreshed != null) {
-      final converted = applyGithubModeSwitchInstalledVersion(
-        refreshed,
-        targetMatch: currentMatch,
-      );
-      if (converted != null) {
-        await appsProvider.saveApps([converted]);
-      }
-    }
-  }
 }
 
 /// Re-fetches an app's metadata, optionally resetting its installed version to

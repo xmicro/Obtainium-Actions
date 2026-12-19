@@ -493,6 +493,7 @@ class GitHub extends AppSource {
     }).toList();
   }
 
+  static const awaitingReleaseSetting = '_githubActionsAwaitingRelease';
   static const _releaseBackup = 'githubActionsReleaseVersion';
 
   static void normalizeActionsVersion(

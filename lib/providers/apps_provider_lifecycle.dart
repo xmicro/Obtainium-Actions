@@ -253,14 +253,25 @@ extension AppsProviderLifecycle on AppsProvider {
       app = app.copyWith(installedVersion: null);
       modded = true;
     }
+    final awaitingRelease = source is GitHub &&
+        !source.hostChanged &&
+        app.settings.getBool(GitHub.awaitingReleaseSetting);
     if (GitHub.actionsEnabledFor(source, app.additionalSettings) ||
-        (source is GitHub &&
-            !source.hostChanged &&
-            hasPlaceholderApkUrls(app))) {
+        (awaitingRelease && hasPlaceholderApkUrls(app))) {
       return modded ? app : null;
     }
-    if (!modded && realInstalledVersion != null && app.installedVersion == null) {
+    if (!modded &&
+        realInstalledVersion != null &&
+        (app.installedVersion == null ||
+            (awaitingRelease && plan.matchingEnabled))) {
       app = app.copyWith(installedVersion: realInstalledVersion);
+      modded = true;
+    }
+    if (awaitingRelease) {
+      app = app.copyWith(
+        additionalSettings: Map<String, dynamic>.from(app.additionalSettings)
+          ..remove(GitHub.awaitingReleaseSetting),
+      );
       modded = true;
     }
     // 1.5-3. Collapse purely cosmetic version-format differences and reconcile
